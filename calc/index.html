@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast Detect Ride</title>
+<script src="https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js" crossorigin async
+        data-callback="fdrInit" data-libraries="services"></script>
+</head><body>
+<script>
+// Page technique de l'appli Android Fast Detect Ride (invisible pour le chauffeur).
+// L'appli l'ouvre une fois au lancement du mode auto, puis appelle fdrEta(départ, arrivée) pour chaque offre.
+// Rien n'est enregistré ni envoyé ailleurs qu'à Apple pour le calcul. Jeton limité au domaine fastdetectride.fr.
+const FDR_TOKEN = "eyJraWQiOiI5Mjk2RFlaUzQ1IiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiIyMjhQMjVLMllXIiwiaWF0IjoxNzk2NTMxNTQ1LCJvcmlnaW4iOiJmYXN0ZGV0ZWN0cmlkZS5mciIsInNjb3BlIjoibWFwa2l0X2pzIn0.uy4pBXBI5MUJkagQ2OfCE8d9lfVo3GfMTqoRqXWj0dBzj0e6KrEZuu57gDXJabnuc6eCcy5Zd0zmdBQ1QrcW8w";
+let geocoder = null, directions = null;
+window.fdrReady = false;
+
+function fdrInit() {
+  mapkit.init({authorizationCallback: done => done(FDR_TOKEN), language: "fr"});
+  geocoder = new mapkit.Geocoder({language: "fr-FR", getsUserLocation: false});
+  directions = new mapkit.Directions();
+  window.fdrReady = true;
+}
+
+function lookup(q) {
+  return new Promise((ok, ko) => geocoder.lookup(q, (err, data) => {
+    if (err || !data || !data.results.length) ko(new Error("adresse"));
+    else ok(data.results[0].coordinate);
+  }, {language: "fr-FR"}));
+}
+
+// Départ et arrivée : une adresse (texte) ou des coordonnées [lat, lon].
+// Réponse : {ok, min, km, a:[lat,lon], b:[lat,lon], ms} ou {ok:false, erreur}.
+window.fdrEta = async function (from, to) {
+  const t0 = performance.now();
+  try {
+    if (!window.fdrReady) throw new Error("pas prêt");
+    const pt = v => Array.isArray(v) ? Promise.resolve(new mapkit.Coordinate(v[0], v[1])) : lookup(v);
+    const [a, b] = await Promise.all([pt(from), pt(to)]);
+    const r = await new Promise((ok, ko) => directions.eta(
+      {origin: a, destinations: [b], transportType: mapkit.Directions.Transport.Automobile},
+      (err, data) => err || !data || !data.etas.length ? ko(new Error("trajet")) : ok(data)));
+    const e = r.etas[0];
+    return {ok: true, min: e.expectedTravelTime / 60, km: e.distance / 1000,
+            a: [a.latitude, a.longitude], b: [b.latitude, b.longitude], ms: Math.round(performance.now() - t0)};
+  } catch (ex) {
+    return {ok: false, erreur: String(ex && ex.message || ex).slice(0, 80), ms: Math.round(performance.now() - t0)};
+  }
+};
+</script>
+</body></html>
