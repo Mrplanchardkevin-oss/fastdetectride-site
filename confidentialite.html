@@ -75,7 +75,7 @@ details > div { padding-top: .6rem; display: grid; gap: .5rem; }
       Fast Detect Ride
     </div>
     <h1>Politique de confidentialité</h1>
-    <p class="date">Dernière mise à jour : 24 novembre 2026</p>
+    <p class="date">Dernière mise à jour : 7 décembre 2026</p>
   </div>
 </header>
 <nav class="band"><div class="wrap nav"><a href="/">Accueil</a><a href="/aide">Aide</a><a href="/conditions">Conditions</a><a href="/confidentialite">Confidentialité</a></div></nav>
@@ -86,10 +86,10 @@ details > div { padding-top: .6rem; display: grid; gap: .5rem; }
     <div class="brief">
       <h2>En bref</h2>
       <ul>
-        <li>Pas de compte, pas de serveur : vos données restent sur votre iPhone. Seules exceptions, si vous les utilisez : le Duel et le parrainage, qui passent par iCloud d'Apple.</li>
+        <li>Pas de compte, pas de serveur : vos données restent sur votre téléphone. Seules exceptions, sur iPhone et si vous les utilisez : le Duel et le parrainage, qui passent par iCloud d'Apple.</li>
         <li>L'écran est analysé en direct sur le téléphone. Aucune image n'est enregistrée ni envoyée.</li>
         <li>Pas de publicité, pas de pistage, aucune donnée vendue.</li>
-        <li>Les abonnements sont gérés par Apple : nous ne voyons jamais vos coordonnées bancaires.</li>
+        <li>Les abonnements sont gérés par Apple (iPhone) ou Google Play (Android) : nous ne voyons jamais vos coordonnées bancaires.</li>
       </ul>
     </div>
 
@@ -156,26 +156,39 @@ details > div { padding-top: .6rem; display: grid; gap: .5rem; }
     </section>
 
     <section>
-      <h2><span class="n">10.</span>Ce que nous ne faisons pas</h2>
+      <h2><span class="n">10.</span>Sur Android</h2>
+      <p>La version Android fonctionne comme sur iPhone, avec ces différences :</p>
+      <ul>
+        <li><strong>Lecture de l'écran</strong> : Android vous demande l'autorisation de capturer l'écran à chaque lancement. Le texte est lu sur votre téléphone par ML Kit, un outil de Google intégré à l'appli. Les images ne sont jamais enregistrées ni envoyées. ML Kit envoie à Google des informations techniques (modèle du téléphone, version d'Android, performances), jamais les images ni le texte lu (<a href="https://developers.google.com/ml-kit/android-data-disclosure" target="_blank" rel="noopener">détails de Google</a>).</li>
+        <li><strong>Calcul des trajets</strong> : l'adresse de départ et l'adresse d'arrivée de l'offre sont envoyées au service de cartes d'Apple, depuis une page de notre site (fastdetectride.fr) ouverte dans l'appli. Notre site ne garde pas ces adresses, et nous ne les recevons pas.</li>
+        <li><strong>Localisation</strong> : avec votre accord, votre position sert pendant le mode automatique à vérifier le lieu de prise en charge. Elle n'est jamais envoyée, et elle est effacée après 10 minutes et à l'arrêt du mode automatique. Vous pouvez retirer l'autorisation dans Paramètres &gt; Applications &gt; Fast Detect Ride &gt; Autorisations.</li>
+        <li><strong>Sauvegarde</strong> : vos données peuvent être incluses dans la sauvegarde Google de votre téléphone, si vous l'avez activée. Elles sont alors gérées par Google.</li>
+        <li><strong>Abonnements</strong> : ils passent par Google Play, qui gère le paiement et ne nous transmet ni votre nom ni vos coordonnées bancaires. Vous gérez ou résiliez votre abonnement dans Play Store &gt; votre profil &gt; Paiements et abonnements &gt; Abonnements.</li>
+        <li>Le Duel et le parrainage n'existent pas sur Android.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="n">11.</span>Ce que nous ne faisons pas</h2>
       <ul>
         <li>Pas de compte utilisateur.</li>
-        <li>Pas d'outil de statistiques, de publicité ou de pistage.</li>
+        <li>Pas d'outil de statistiques, de publicité ou de pistage (sur Android, seulement les informations techniques de ML Kit décrites plus haut).</li>
         <li>Aucune donnée vendue, louée ou partagée à des fins commerciales.</li>
       </ul>
     </section>
 
     <section>
-      <h2><span class="n">11.</span>Vos droits</h2>
+      <h2><span class="n">12.</span>Vos droits</h2>
       <p>Selon le RGPD, vous pouvez demander l'accès à vos données, leur correction ou leur suppression, et vous opposer à leur utilisation. Écrivez à <span class="mail">fastdetectride@gmail.com</span>. Les données gardées sur votre iPhone ne nous sont pas accessibles : vous les contrôlez directement. Seules celles du parrainage, décrites plus haut, nous sont visibles. Si notre réponse ne vous satisfait pas, vous pouvez saisir la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>.</p>
     </section>
 
     <section>
-      <h2><span class="n">12.</span>Public concerné</h2>
+      <h2><span class="n">13.</span>Public concerné</h2>
       <p>Fast Detect Ride est destinée aux chauffeurs professionnels majeurs. Elle n'est pas conçue pour les enfants.</p>
     </section>
 
     <section>
-      <h2><span class="n">13.</span>Modifications</h2>
+      <h2><span class="n">14.</span>Modifications</h2>
       <p>Si cette politique change, la nouvelle version sera publiée sur cette page avec sa date de mise à jour.</p>
     </section>
 
