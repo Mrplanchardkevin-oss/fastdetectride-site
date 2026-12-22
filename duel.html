@@ -89,8 +89,12 @@ details > div { padding-top: .6rem; display: grid; gap: .5rem; }
     <a class="btn deux" href="https://play.google.com/store/apps/details?id=com.kevinplanchard.fastdetectride">Installer l'appli (7 jours gratuits)</a>
     <p>Tu viens de l'installer ? Reviens ici et touche « Ouvrir l'appli ».</p>
   </div>
-  <div id="iphone" hidden><p>Les duels entre iPhone et Android arrivent bientôt sur iPhone. Demande à ton ami de garder ce lien pour toi.</p></div>
-  <div id="autre" hidden><p>Ouvre ce lien sur ton téléphone Android pour rejoindre le duel.</p></div>
+  <div id="iphone" style="display:grid;gap:.8rem" hidden>
+    <a class="btn" id="ouvriri" href="#">Ouvrir l'appli</a>
+    <a class="btn deux" href="https://apps.apple.com/fr/app/id6825464695">Installer ou mettre à jour l'appli (7 jours gratuits)</a>
+    <p>Rien ne s'ouvre ? Mets l'appli à jour (version 1.0.5 ou plus), puis reviens ici et touche « Ouvrir l'appli ».</p>
+  </div>
+  <div id="autre" hidden><p>Ouvre ce lien sur ton téléphone (iPhone ou Android) pour rejoindre le duel.</p></div>
   <p style="color:var(--muted);font-size:.95rem">Les autres joueurs voient ton prénom, ton rang, ce que tu gagnes et ton temps en ligne pendant le duel. Jamais tes courses. <a href="/confidentialite">Confidentialité</a></p>
 </div></main>
 <script>
@@ -100,6 +104,7 @@ details > div { padding-top: .6rem; display: grid; gap: .5rem; }
   var bon = /^[A-Z0-9]{10}$/.test(c), ua = navigator.userAgent;
   var ou = /Android/i.test(ua) ? "android" : /iPhone|iPad/i.test(ua) ? "iphone" : "autre";
   $("ouvrir").href = "intent://duel?c=" + c + "#Intent;scheme=fastdetectride;package=com.kevinplanchard.fastdetectride;end";
+  $("ouvriri").href = "fastdetectride://duel?c=" + c;
   function fin(t) { $("nom").textContent = ""; $("detail").textContent = t; }
   if (!bon) return fin("Ce lien n'est pas complet. Demande à ton ami de te le renvoyer.");
   fetch("https://fdr-duels.fastdetectride-4d7.workers.dev/voir?c=" + c).then(function (r) { return r.json(); }).then(function (d) {
