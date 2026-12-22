@@ -1,0 +1,16 @@
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.kevinplanchard.fastdetectride",
+   "sha256_cert_fingerprints": [
+    "36:74:33:0B:79:8C:C4:DC:DF:9E:D8:99:E0:3E:F4:7A:FB:F6:17:E0:EE:37:C9:CE:46:E6:DA:98:22:C8:22:20",
+    "D3:A4:34:D8:BB:79:CF:6D:65:85:32:A7:ED:18:3D:75:46:5C:34:7E:DC:39:6F:9B:2B:9F:D3:23:4A:73:8A:5E",
+    "BB:1D:95:6E:22:B8:FC:D2:E7:20:91:5B:7A:9F:50:F5:D1:AA:78:4C:2D:24:BA:35:A5:64:CB:AA:CB:D5:B2:5C"
+   ]
+  }
+ }
+]
