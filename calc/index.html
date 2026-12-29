@@ -46,5 +46,198 @@ window.fdrEta = async function (from, to) {
     return {ok: false, erreur: String(ex && ex.message || ex).slice(0, 80), ms: Math.round(performance.now() - t0)};
   }
 };
+
+// fdrEta2 : calcul du temps de course Android avec les mêmes filets de sécurité que l'iPhone
+// (OfferAnalyzer.swift, recherche des trajets). L'ancienne fonction fdrEta reste identique pour les versions
+// déjà installées. Appel : fdrEta2(départ, arrivée, {km, pickupKm, near:[lat,lon,précisionKm]}).
+// Réponse : {ok, min, km, a, b, ms, approx, detour, shorter, alt, essais, note} ou {ok:false, erreur, ms, essais}.
+(function () {
+  const LONG_KM = 15;
+  let calls = 0, errs = 0;   // compteurs (jamais remis à zéro : deux offres peuvent être calculées en même temps)
+  // Une demande à Plans sans réponse au bout de 3 s ne bloque pas l'offre. Panne ou coupure : comptée dans errs.
+  const ask = (fn, vide) => new Promise(ok => {
+    calls++;
+    const t = setTimeout(() => { errs++; ok(vide); }, 3000);
+    const fin = v => { clearTimeout(t); ok(v); };
+    try { fn(fin, () => { errs++; fin(vide); }); } catch (e) { errs++; fin(vide); }
+  });
+  const R = d => d * Math.PI / 180;
+  function crow(a, b) { // km à vol d'oiseau
+    const dl = R(b[0] - a[0]), dn = R(b[1] - a[1]);
+    const h = Math.sin(dl / 2) ** 2 + Math.cos(R(a[0])) * Math.cos(R(b[0])) * Math.sin(dn / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
+  const gap = (km, e) => (!e || e <= 0) ? 0 : Math.abs(km - e);
+  const fits = (km, e) => !e || e <= 0 || gap(km, e) <= Math.max(e * 0.15, 0.5);
+  const same = (p, q) => crow(p, q) < 0.05;
+  const uniq = list => { const o = []; for (const p of list) if (p && !o.some(q => same(p, q))) o.push(p); return o; };
+  const postcode = s => (String(s).match(/\b(\d{5})\b/) || [])[1] || null;
+  const number = s => /^\s*\d{1,4}\s?(bis|ter|[a-z])?\b/i.test(String(s));
+  const withoutPostcode = s => String(s).replace(/\b\d{5}\b/g, " ").replace(/\s*,\s*,/g, ",").replace(/\s+/g, " ").trim();
+  const region = (c, km) => new mapkit.CoordinateRegion(new mapkit.Coordinate(c[0], c[1]),
+    new mapkit.CoordinateSpan(Math.min(km, 400) / 111, Math.min(km, 400) / 74));
+
+  // Recherche d'adresse : plusieurs résultats, en France, autour d'un point si on en a un.
+  function geocode(q, near, km, partout) {
+    return ask((ok, ko) => {
+      const g = new mapkit.Geocoder({language: "fr-FR", getsUserLocation: false});
+      const opt = {language: "fr-FR"};
+      if (!partout) opt.limitToCountries = "FR,MC";
+      if (near) { opt.coordinate = new mapkit.Coordinate(near[0], near[1]); opt.region = region(near, km || 60); }
+      g.lookup(q, (err, data) => err || !data ? ko() : ok( data.results.map(r => ({
+        c: [r.coordinate.latitude, r.coordinate.longitude], pc: r.postCode || null, country: r.countryCode || null }))), opt);
+    }, []);
+  }
+  // Recherche par nom de lieu (centre commercial, hôtel, gare…), autour d'un point.
+  function search(q, near, km) {
+    return ask((ok, ko) => {
+      const opt = {language: "fr-FR", limitToCountries: "FR,MC"};
+      if (near) { opt.coordinate = new mapkit.Coordinate(near[0], near[1]); opt.region = region(near, km || 60); }
+      const s = new mapkit.Search(opt);
+      s.search(q, (err, data) => err || !data ? ko() : ok((data.places || []).map(p => ({
+        c: [p.coordinate.latitude, p.coordinate.longitude], pc: p.postCode || null, country: p.countryCode || null }))), opt);
+    }, []);
+  }
+  // Temps de trajet d'un départ vers plusieurs arrivées (une seule demande à Plans).
+  function etas(s, ds) {
+    return ask((ok, ko) => {
+      const dir = new mapkit.Directions();
+      dir.eta({origin: new mapkit.Coordinate(s[0], s[1]), destinations: ds.map(d => new mapkit.Coordinate(d[0], d[1])),
+               transportType: mapkit.Directions.Transport.Automobile},
+        (err, data) => err || !data ? ko() : ok(ds.map((d, i) => {
+          const e = data.etas[i]; return e ? {min: e.expectedTravelTime / 60, km: e.distance / 1000} : null; })));
+    }, ds.map(() => null));
+  }
+  // Itinéraires « bis » de Plans (long trajet dont les km ne collent pas).
+  function alternates(s, d) {
+    return ask((ok, ko) => {
+      const dir = new mapkit.Directions();
+      dir.route({origin: new mapkit.Coordinate(s[0], s[1]), destination: new mapkit.Coordinate(d[0], d[1]),
+                 transportType: mapkit.Directions.Transport.Automobile, requestsAlternateRoutes: true},
+        (err, data) => err || !data ? ko() : ok(data.routes.map(r => ({min: r.expectedTravelTime / 60, km: r.distance / 1000}))));
+    }, []);
+  }
+  // Départ possible : à la distance annoncée par Uber/Bolt depuis la position du chauffeur (± large marge).
+  function plausible(p, near, pickupKm) {
+    if (!near || !pickupKm) return true;
+    return crow(near, p) <= Math.max(3, pickupKm * 1.6 + 2) + (near[2] || 0);
+  }
+
+  // « Rue La Fayette, Paris » : une rue sans numéro (elle peut faire plusieurs km). Mêmes mots que l'iPhone.
+  const STREETS = ["rue ", "avenue ", "av ", "av. ", "boulevard ", "bd ", "quai ", "allée ", "allee ", "impasse ", "chemin ",
+    "route ", "cours ", "passage ", "villa ", "rond-point ", "chaussée ", "chaussee ", "faubourg "];
+  function streetOnly(q) {
+    if (typeof q !== "string") return false;
+    const first = q.split(",")[0].trim().toLowerCase();
+    if (/\d/.test(first) || /&| et /.test(first)) return false;
+    return STREETS.some(s => first.startsWith(s));
+  }
+  // Points le long de la rue (numéros 2, 40, 90, 160, 240), comme l'iPhone.
+  async function alongStreet(q, near, km) {
+    const lists = await Promise.all([2, 40, 90, 160, 240].map(n => geocode(n + " " + q, near, km)));
+    return uniq(lists.map(l => l[0] && l[0].c));
+  }
+
+  window.fdrEta2 = async function (from, to, o) {
+    const t0 = performance.now(), calls0 = calls, errs0 = errs;
+    o = o || {};
+    const exp = o.km > 0 ? o.km : null, near = Array.isArray(o.near) ? o.near : null;
+    const done = (r) => Object.assign(r, {ms: Math.round(performance.now() - t0), essais: calls - calls0});
+    // Rien trouvé alors que Plans n'a pas répondu à tout : c'est peut-être le réseau (l'appli recharge alors la page).
+    const rate = why => done({ok: false, erreur: errs > errs0 ? "Plans n'a pas répondu" : why});
+    try {
+      if (!window.fdrReady) throw new Error("pas prêt");
+      const fixedA = Array.isArray(from), fixedB = Array.isArray(to);
+      // 1er essai : comme avant, mais en France et autour du chauffeur (départ) puis autour du départ (arrivée).
+      // (Départ et arrivée cherchés en même temps : aussi rapide qu'avant. L'arrivée est cherchée autour du chauffeur,
+      // assez large pour la course ; les recherches de secours, plus bas, partent du départ trouvé.)
+      const kmA = Math.max(30, (o.pickupKm || 10) * 3), kmB = (exp || 30) + (near ? (near[2] || 0) : 0) + 15;
+      const streetA = !fixedA && streetOnly(from), streetB = !fixedB && streetOnly(to);
+      // Rue sans numéro : ses points sont cherchés tout de suite, en même temps que le reste (comme l'iPhone).
+      const [A1, B1, SA, SB] = await Promise.all([
+        fixedA ? [{c: from}] : geocode(from, near, kmA),
+        fixedB ? [{c: to}] : geocode(to, near, kmB),
+        streetA ? alongStreet(from, near, kmA) : [],
+        streetB ? alongStreet(to, near, kmB) : []]);
+      // Départ sans numéro : le bon bout de la rue est celui qui est à la distance annoncée par Uber/Bolt depuis
+      // le chauffeur (± 0,6 km ou 35 %), par la route.
+      let pickedA = [];
+      if (streetA && near && o.pickupKm > 0 && SA.length) {
+        const d = await etas(near, SA);
+        pickedA = SA.map((p, i) => ({p, km: d[i] && d[i].km})).filter(x => x.km != null && Math.abs(x.km - o.pickupKm) <= Math.max(0.6, o.pickupKm * 0.35))
+          .sort((x, y) => Math.abs(x.km - o.pickupKm) - Math.abs(y.km - o.pickupKm)).map(x => x.p);
+      }
+      const anchor = (A1[0] && plausible(A1[0].c, near, o.pickupKm)) ? A1[0].c : (near || null);
+      const keepPc = (list, q) => { // adresse avec numéro + code postal : seulement ce code postal
+        if (typeof q !== "string" || !number(q)) return list;
+        const pc = postcode(q); if (!pc) return list;
+        const f = list.filter(x => x.pc === pc); return f.length ? f : list;
+      };
+      let candA = keepPc(A1, from).filter(x => !x.country || x.country === "FR" || x.country === "MC");
+      let candB = keepPc(B1, to).filter(x => !x.country || x.country === "FR" || x.country === "MC");
+      const firstA = candA[0], firstB = candB[0];
+      // (Rue sans numéro : pas de raccourci, le 1er point trouvé n'est qu'un bout de la rue.)
+      if (!streetA && !streetB && firstA && firstB && plausible(firstA.c, near, o.pickupKm)) {
+        const [r] = await etas(firstA.c, [firstB.c]);
+        if (r && fits(r.km, exp)) return done({ok: true, min: r.min, km: r.km, a: firstA.c, b: firstB.c});
+      }
+      // Pas collé : on cherche d'autres points (recherche par nom, adresse sans code postal), comme l'iPhone.
+      // (Une rue sans numéro a déjà ses points : pas de recherche par nom pour elle.)
+      const extra = await Promise.all([
+        fixedA || streetA ? [] : search(from, near, kmA),
+        fixedA || streetA || !postcode(from) ? [] : geocode(withoutPostcode(from), near, 60),
+        fixedB || streetB ? [] : search(to, anchor, (exp || 30) + 10),
+        fixedB || streetB || !postcode(to) ? [] : geocode(withoutPostcode(to), anchor, (exp || 30) + 10)]);
+      candA = pickedA.length ? pickedA.slice(0, 3)
+        : uniq([...candA.slice(0, streetA ? 1 : 4).map(x => x.c), ...SA, ...extra[0].slice(0, 3).map(x => x.c), ...extra[1].slice(0, 1).map(x => x.c)]);
+      candB = uniq([...candB.slice(0, streetB ? 1 : 4).map(x => x.c), ...SB, ...extra[2].slice(0, 3).map(x => x.c), ...extra[3].slice(0, 1).map(x => x.c)]);
+      const possibleA = candA.filter(p => plausible(p, near, o.pickupKm));
+      if (possibleA.length) candA = possibleA;
+      candA = candA.slice(0, 4);
+      if (exp) { const pb = candB.filter(d => candA.some(s => crow(s, d) <= exp + 1.5)); if (pb.length) candB = pb; }
+      candB = candB.slice(0, 4);
+      // Dernier recours : comme l'ancien calcul (tous pays : Genève, Bruxelles, Luxembourg…), gardé seulement si les km collent.
+      const partout = async () => {
+        if (!exp || performance.now() - t0 > 4500) return null;
+        const [a, b] = await Promise.all([fixedA ? [{c: from}] : geocode(from, null, 0, true), fixedB ? [{c: to}] : geocode(to, null, 0, true)]);
+        if (!a[0] || !b[0] || !plausible(a[0].c, near, o.pickupKm)) return null;
+        const [r] = await etas(a[0].c, [b[0].c]);
+        return r && fits(r.km, exp) ? {r, s: a[0].c, d: b[0].c, alt: false} : null;
+      };
+      const out = (x, f) => done(Object.assign({ok: true, min: x.r.min, km: x.r.km, a: x.s, b: x.d, alt: x.alt}, f || {}));
+      if (!candA.length || !candB.length) {
+        const p = await partout(); if (p) return out(p);
+        return rate(!candA.length ? "départ introuvable" : "arrivée introuvable");
+      }
+      let res = [];
+      const lists = await Promise.all(candA.map(s => etas(s, candB)));
+      candA.forEach((s, i) => candB.forEach((d, j) => { const r = lists[i][j]; if (r) res.push({r, s, d, alt: false}); }));
+      const closest = l => l.reduce((m, x) => !m || gap(x.r.km, exp) < gap(m.r.km, exp) ? x : m, null);
+      let best = closest(res);
+      if (exp && exp >= LONG_KM && best && !fits(best.r.km, exp)) {
+        const alts = await alternates(best.s, best.d);
+        res = res.concat(alts.map(r => ({r, s: best.s, d: best.d, alt: true})));
+        best = closest(res);
+      }
+      if (best && fits(best.r.km, exp)) return out(best, {approx: streetA || streetB || !(firstA && same(best.s, firstA.c) && firstB && same(best.d, firstB.c))});
+      if (best && exp && exp >= LONG_KM && gap(best.r.km, exp) <= exp * 0.25) return out(best, {approx: true});
+      const p = await partout(); if (p) return out(p);
+      if (exp) {
+        const crowOk = x => { const c = crow(x.s, x.d); return c <= exp * 1.05 + 0.2 && c >= exp * 0.45; };
+        const det = res.filter(x => x.r.km > exp && x.r.km <= exp * 2 && crowOk(x)).sort((x, y) => x.r.km - y.r.km)[0];
+        if (det) return out(det, {detour: true});
+        // Adresses précises (numéro + bon code postal des deux côtés) : jusqu'à 35 % des km de l'offre, sinon 60 %
+        // (même règle que l'iPhone, choix de Kevin du 16 nov.).
+        const sure = typeof from === "string" && typeof to === "string" && number(from) && number(to) &&
+          postcode(from) && postcode(to) && A1[0] && B1[0] && A1[0].pc === postcode(from) && B1[0].pc === postcode(to);
+        const sh = res.filter(x => x.r.km < exp && x.r.km >= 0.3 && x.r.km >= exp * (sure ? 0.35 : 0.6)).sort((x, y) => y.r.km - x.r.km)[0];
+        if (sh) return out(sh, {approx: true, shorter: true});
+      }
+      return rate(best ? "trajet le plus proche " + best.r.km.toFixed(1) + " km, trop loin des km de l'offre" : "aucun trajet trouvé");
+    } catch (ex) {
+      return done({ok: false, erreur: String(ex && ex.message || ex).slice(0, 80)});
+    }
+  };
+})();
 </script>
 </body></html>
